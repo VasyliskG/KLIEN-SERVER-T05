@@ -1,0 +1,409 @@
+basePath: /api/v1
+definitions:
+  dto.CreateIncidentDTO:
+    properties:
+      description:
+        example: Core temperature reached 85C
+        maxLength: 10000
+        type: string
+      priority:
+        enum:
+        - low
+        - medium
+        - high
+        - critical
+        example: critical
+        type: string
+      title:
+        example: Overheating on Gateway-01
+        maxLength: 100
+        minLength: 3
+        type: string
+    required:
+    - description
+    - priority
+    - title
+    type: object
+  dto.ErrorResponse:
+    properties:
+      error:
+        example: error message
+        type: string
+    type: object
+  dto.LoginDTO:
+    properties:
+      email:
+        example: engineer@company.internal
+        type: string
+      password:
+        example: SuperSecretPassword123
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  dto.RegisterDTO:
+    properties:
+      email:
+        example: engineer@company.internal
+        maxLength: 255
+        type: string
+      password:
+        example: SuperSecretPassword123
+        maxLength: 72
+        minLength: 6
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  dto.TokenResponse:
+    properties:
+      expires_at:
+        example: "2026-12-05T10:00:00Z"
+        type: string
+      token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        type: string
+    type: object
+  dto.UpdateStatusDTO:
+    properties:
+      status:
+        enum:
+        - open
+        - in_progress
+        - resolved
+        - closed
+        example: in_progress
+        type: string
+    required:
+    - status
+    type: object
+  dto.ValidationErrorResponse:
+    properties:
+      error:
+        example: Validation failed
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        example:
+          priority: must be one of low medium high critical
+          title: field is required
+        type: object
+    type: object
+  model.Incident:
+    properties:
+      created_at:
+        type: string
+      description:
+        example: Core temperature reached 85C
+        type: string
+      id:
+        example: 1
+        type: integer
+      priority:
+        example: critical
+        type: string
+      status:
+        example: open
+        type: string
+      title:
+        example: Overheating on Gateway-01
+        type: string
+      user_id:
+        example: 1
+        type: integer
+    type: object
+  model.User:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: integer
+    type: object
+host: localhost:8080
+info:
+  contact:
+    name: VasyliskG
+    url: https://github.com/VasyliskG/KLIEN-SERVER-T05
+  description: REST-сервіс обліку технічних інцидентів та аварій. Практична робота
+    № 5 (Gin + GORM + PostgreSQL + JWT).
+  license:
+    name: MIT
+  title: Incident Tracker API
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Перевіряє пароль (bcrypt) і повертає токен HS256, дійсний 24 години.
+      parameters:
+      - description: Облікові дані
+        in: body
+        name: credentials
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LoginDTO'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.TokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ValidationErrorResponse'
+        "401":
+          description: Невірний email або пароль
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Вхід та отримання JWT
+      tags:
+      - auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Створює обліковий запис. Пароль зберігається лише у вигляді bcrypt-гешу.
+      parameters:
+      - description: Email та пароль (мін. 6 символів)
+        in: body
+        name: credentials
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RegisterDTO'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/model.User'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ValidationErrorResponse'
+        "409":
+          description: Email вже зареєстровано
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Реєстрація інженера
+      tags:
+      - auth
+  /incidents:
+    get:
+      description: Публічний перегляд усіх інцидентів (нові спочатку) з необов'язковими
+        фільтрами.
+      parameters:
+      - description: Фільтр за пріоритетом
+        enum:
+        - low
+        - medium
+        - high
+        - critical
+        in: query
+        name: priority
+        type: string
+      - description: Фільтр за статусом
+        enum:
+        - open
+        - in_progress
+        - resolved
+        - closed
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/model.Incident'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ValidationErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Список інцидентів
+      tags:
+      - incidents
+    post:
+      consumes:
+      - application/json
+      description: Інцидент прив'язується до автентифікованого інженера (userID з
+        JWT). Статус — open.
+      parameters:
+      - description: Дані інциденту
+        in: body
+        name: incident
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateIncidentDTO'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/model.Incident'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ValidationErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Створити інцидент
+      tags:
+      - incidents
+  /incidents/{id}:
+    delete:
+      description: Видаляти інцидент може лише інженер, який його створив.
+      parameters:
+      - description: ID інциденту
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Інцидент належить іншому інженеру
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Видалити інцидент
+      tags:
+      - incidents
+    get:
+      parameters:
+      - description: ID інциденту
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.Incident'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Інцидент за ID
+      tags:
+      - incidents
+  /incidents/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Будь-який автентифікований інженер може змінити статус (open →
+        in_progress → resolved → closed).
+      parameters:
+      - description: ID інциденту
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Новий статус
+        in: body
+        name: status
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateStatusDTO'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.Incident'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ValidationErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Змінити статус інциденту
+      tags:
+      - incidents
+schemes:
+- http
+securityDefinitions:
+  BearerAuth:
+    description: Введіть "Bearer {token}", де token отримано з POST /auth/login.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
